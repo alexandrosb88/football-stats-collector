@@ -75,6 +75,7 @@ def create_database():
                 stage_id INTEGER,
                 referee_id INTEGER,
 
+                FOREIGN KEY (season_id) REFERENCES seasons(id),
                 FOREIGN KEY (home_team_id) REFERENCES teams(id),
                 FOREIGN KEY (away_team_id) REFERENCES teams(id),
                 FOREIGN KEY (competition_id) REFERENCES competitions(id),

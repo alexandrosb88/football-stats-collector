@@ -11,7 +11,7 @@ from urllib.parse import urlparse, urlunparse
 import re
 
 # CONFIG — change this to your league/championship page
-CHAMPIONSHIP_URL = "https://www.soccerway.com/greece/super-league/results/"  # ← replace with actual URL
+CHAMPIONSHIP_URL = "https://soccerway.com/greece/super-league-2025-2026/results/"  # ← replace with actual URL
 CSV_FILE = "superleague_stats.csv"
 
 
@@ -178,43 +178,26 @@ def get_or_create_stage(competition_id, stage_name):
     return stage_id
 
 
+
 def get_or_create_season(name):
     conn = sqlite3.connect("football.db")
-    cursor = conn.cursor()
+    try:
+        cursor = conn.cursor()
 
-    cursor.execute(
-        "SELECT id FROM seasons WHERE name = ?",
-        (name,)
-    )
+        cursor.execute("""
+            INSERT OR IGNORE INTO seasons (name)
+            VALUES (?)
+        """, (name,))
 
-    result = cursor.fetchone()
+        cursor.execute("""
+            SELECT id FROM seasons WHERE name = ?
+        """, (name,))
 
-    if result:
-        season_id = result[0]
-    else:
-        cursor.execute(
-            "INSERT INTO seasons (name) VALUES (?)",
-            (name,)
-        )
-        season_id = cursor.lastrowid
+        result = cursor.fetchone()
+        return result[0]
 
-    conn.commit()
-    conn.close()
-
-    return season_id   
-
-
-def add_season(name):
-    conn = sqlite3.connect("football.db")
-    cursor = conn.cursor()
-
-    cursor.execute(
-        "INSERT OR IGNORE INTO seasons (name) VALUES (?)",
-        (name,)
-    )
-
-    conn.commit()
-    conn.close()
+    finally:
+        conn.close() 
 
  
 
@@ -797,8 +780,11 @@ async def parse_match(
 
     print("Total player-stat records:", len(all_player_stats))
 
-    
 
+    await page.goto(
+    match_url,
+    wait_until="networkidle"
+    )
 
 
     #Date
@@ -955,13 +941,28 @@ async def parse_match(
             incident_icon = await svg.get_attribute("data-testid")
             svg_class = await svg.get_attribute("class")
 
+        incident_data_icon = None
+
+
+        if svg:
+            incident_data_icon = await svg.get_attribute("data-icon")
+
+
         svg_title_substitution = await get_text(
             incident,
             "div.smv__incidentIconSub svg title"
         )
 
+        print(
+            f"DEBUG EVENT: player={player}, "
+            f"testid={incident_icon}, "
+            f"class={svg_class}, "
+            f"title={svg_title}, "
+            f"substitution_title={svg_title_substitution}"
+        )
 
-        if incident_icon == "wcl-icon-incidents-goal-soccer":
+
+        if svg_title == "Goal":
 
             if "footballOwnGoal-ico" in (svg_class or ""):
                 event_detail = "own_goal"
@@ -985,7 +986,7 @@ async def parse_match(
             })
 
 
-        elif "yellowCard-ico" in (svg_class or ""):
+        elif svg_title == "Yellow Card":
 
             print(f"{time} - Yellow Card - {player}")
 
@@ -1006,14 +1007,31 @@ async def parse_match(
             })
 
 
-        elif "redCard-ico" in (svg_class or ""):
+        elif incident_data_icon == "incidents_red-card-second":
+        
+                    print(f"{time} - Second Yellow / Red Card - {player}")
+        
+                    events.append({
+                        "team_id": home_team_id,  # use away_team_id in away loop
+                        "player_id": player_id,
+                        "second_player_id": None,
+                        "assist_player_id": None,
+                        "minute": minute,
+                        "added_time": added_time,
+                        "period": None,
+                        "event_type": "card",
+                        "event_detail": "second_yellow",
+                        "home_score": home_goals,
+                        "away_score": away_goals
+                    })
+        
+        
+        elif incident_data_icon == "incidents_red-card":
 
-            print(f"{time} - Red Card - {player}")
-
-            red_card_counter += 1
+            print(f"{time} - Direct Red Card - {player}")
 
             events.append({
-                "team_id": home_team_id,
+                "team_id": home_team_id,  # use away_team_id in away loop
                 "player_id": player_id,
                 "second_player_id": None,
                 "assist_player_id": None,
@@ -1048,12 +1066,12 @@ async def parse_match(
             })
 
 
-        elif incident_icon == "wcl-icon-incidents-penalty-missed":
+        elif incident_data_icon == "incidents_penalty-missed":
 
             print(f"{time} - Penalty missed - {player}")
 
             events.append({
-                "team_id": home_team_id,
+                "team_id": home_team_id,  # use away_team_id in away loop
                 "player_id": player_id,
                 "second_player_id": None,
                 "assist_player_id": None,
@@ -1142,6 +1160,12 @@ async def parse_match(
         if svg:
             incident_icon = await svg.get_attribute("data-testid")
             svg_class = await svg.get_attribute("class")
+
+
+        incident_data_icon = None
+
+        if svg:
+            incident_data_icon = await svg.get_attribute("data-icon")
         
         svg_title_substitution = await get_text(
                     incident,
@@ -1149,7 +1173,7 @@ async def parse_match(
                 )
 
 
-        if incident_icon == "wcl-icon-incidents-goal-soccer":
+        if svg_title == "Goal":
 
             if "footballOwnGoal-ico" in (svg_class or ""):
                 event_detail = "own_goal"
@@ -1173,7 +1197,7 @@ async def parse_match(
             })
 
 
-        elif "yellowCard-ico" in (svg_class or ""):
+        elif svg_title == "Yellow Card":
 
             print(f"{time} - Yellow Card - {player}")
 
@@ -1194,14 +1218,31 @@ async def parse_match(
             })
 
 
-        elif "redCard-ico" in (svg_class or ""):
+        elif incident_data_icon == "incidents_red-card-second":
 
-            print(f"{time} - Red Card - {player}")
-
-            red_card_counter += 1
+            print(f"{time} - Second Yellow / Red Card - {player}")
 
             events.append({
-                "team_id": away_team_id,
+                "team_id": away_team_id, 
+                "player_id": player_id,
+                "second_player_id": None,
+                "assist_player_id": None,
+                "minute": minute,
+                "added_time": added_time,
+                "period": None,
+                "event_type": "card",
+                "event_detail": "second_yellow",
+                "home_score": home_goals,
+                "away_score": away_goals
+            })
+
+
+        elif incident_data_icon == "incidents_red-card":
+
+            print(f"{time} - Direct Red Card - {player}")
+
+            events.append({
+                "team_id": away_team_id, 
                 "player_id": player_id,
                 "second_player_id": None,
                 "assist_player_id": None,
@@ -1236,12 +1277,12 @@ async def parse_match(
             })
 
 
-        elif incident_icon == "wcl-icon-incidents-penalty-missed":
+        elif incident_data_icon == "incidents_penalty-missed":
 
             print(f"{time} - Penalty missed - {player}")
 
             events.append({
-                "team_id": away_team_id,
+                "team_id": away_team_id, 
                 "player_id": player_id,
                 "second_player_id": None,
                 "assist_player_id": None,
