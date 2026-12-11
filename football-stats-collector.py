@@ -11,8 +11,21 @@ from urllib.parse import urlparse, urlunparse
 import re
 
 # CONFIG — change this to your league/championship page
-CHAMPIONSHIP_URL = "https://soccerway.com/greece/super-league-2025-2026/results/"  # ← replace with actual URL
-CSV_FILE = "superleague_stats.csv"
+COMPETITION_NAME = "Bundesliga"
+SEASON_NAME = "2025/2026"
+
+STANDINGS_URL = (
+    "https://www.soccerway.com/austria/bundesliga/standings/GbYvzOTG/standings/overall/"
+)
+
+CHAMPIONSHIP_URL = (
+    "https://www.soccerway.com/austria/bundesliga/results/"
+)
+
+FIXTURES_URL = (
+    "https://www.soccerway.com/austria/bundesliga/fixtures/"
+)
+
 
 
 
@@ -125,13 +138,10 @@ async def get_competition_stage(page):
 
         title = title.strip()
 
-        stage_mapping = {
-            "Super League - Championship Group": "Championship Group",
-            "Super League - Relegation Group": "Relegation Group",
-            "Super League - Conference Group": "Conference Group",
-        }
-
-        stage_name = stage_mapping.get(title)
+        if " - " in title:
+            stage_name = title.split(" - ", 1)[1].strip()
+        else:
+            stage_name = None
 
         print("Detected stage:", stage_name or "Regular Season")
 
@@ -200,23 +210,6 @@ def get_or_create_season(name):
         conn.close() 
 
  
-
-
-def add_competition_stage(competition_id, stage_name):
-    conn = sqlite3.connect("football.db")
-    cursor = conn.cursor()
-
-    cursor.execute(
-        """
-        INSERT OR IGNORE INTO competition_stages
-        (competition_id, stage_name)
-        VALUES (?, ?)
-        """,
-        (competition_id, stage_name)
-    )
-
-    conn.commit()
-    conn.close()
 
 def get_or_create_referee(name):
 
@@ -422,21 +415,15 @@ async def get_text(element, selector: str) -> str:
 
 
 
-async def get_upcoming_match_links(page):
-    fixtures_url = (
-        "https://www.soccerway.com/greece/"
-        "super-league/fixtures/"
-    )
+async def get_upcoming_match_links(page, fixtures_url):
+    
 
     await page.goto(
         fixtures_url,
         wait_until="domcontentloaded"
     )
 
-    await page.wait_for_selector(
-        ".event__match",
-        timeout=20000
-    )
+   
 
     items = await page.locator(
         ".event__round, .event__match"
@@ -581,10 +568,13 @@ async def get_match_links(page, championship_url, competition_id):
                             ".headerLeague__title-text"
                         )?.textContent?.trim() || "";
 
-                        const prefix = "Super League - ";
+                        const separator = " - ";
+                        const separatorIndex = title.lastIndexOf(separator);
 
-                        if (title.startsWith(prefix)) {
-                            currentStage = title.slice(prefix.length).trim();
+                        if (separatorIndex !== -1) {
+                            currentStage = title
+                                .slice(separatorIndex + separator.length)
+                                .trim();
                         } else {
                             currentStage = null;
                         }
@@ -625,10 +615,6 @@ async def get_match_links(page, championship_url, competition_id):
     for match in raw_matches:
 
         stage_name = match["stage_name"]
-
-        # Keep the existing database naming convention
-        if stage_name == "Conference League Group":
-            stage_name = "Conference Group"
 
         stage_id = get_or_create_stage(
             competition_id,
@@ -2288,14 +2274,14 @@ def save_h2h_matches(matches, competition_ids):
 
 async def main():
 
-    super_league_id = get_or_create_competition("Super League")
-    greek_cup_id = get_or_create_competition("Greek Cup")
-    season_id = get_or_create_season("2026/2027")
-    stage_id = None
+    competition_id = get_or_create_competition(COMPETITION_NAME)
+    season_id = get_or_create_season(SEASON_NAME)
 
-    print("Competition ID:", super_league_id)
+    print("Competition:", COMPETITION_NAME)
+    print("Competition ID:", competition_id)
+    print("Season:", SEASON_NAME)
     print("Season ID:", season_id)
-    print("Stage ID:", stage_id)
+
 
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=False)
@@ -2304,23 +2290,20 @@ async def main():
         )
 
         try:
-            # 1. Scrape and save standings
-            standings_url = (
-                "https://www.soccerway.com/greece/"
-                "super-league/standings/MNJDddac/standings"
-            )
+            
 
+            # 1. Scrape and save standings
             print("Fetching standings...")
 
             try:
                 standings = await parse_standings(
                     page,
-                    standings_url
+                    STANDINGS_URL
                 )
 
                 save_standings(
                     standings,
-                    super_league_id,
+                    competition_id,
                     season_id
                 )
 
@@ -2335,22 +2318,20 @@ async def main():
             match_data = await get_match_links(
                 page,
                 CHAMPIONSHIP_URL,
-                super_league_id
+                competition_id
             )
 
             print(f"Found {len(match_data)} matches")
 
-            print(f"Found {len(match_data)} matches")
 
             # 3. Find next-round fixtures once
             
             # Get only the upcoming fixtures in the next scheduled round.
-            fixture_links = await get_upcoming_match_links(page)
+            fixture_links = await get_upcoming_match_links(page, FIXTURES_URL)
             print(f"Collecting H2H for {len(fixture_links)} next-round fixtures.")
 
             competition_ids = {
-                "SL": super_league_id,
-                "GC": greek_cup_id,
+                COMPETITION_NAME.upper(): competition_id
             }
 
             all_h2h_matches = []
@@ -2391,7 +2372,7 @@ async def main():
                     data = await parse_match(
                         page,
                         link,
-                        super_league_id,
+                        competition_id,
                         season_id,
                         stage_id
                     )
