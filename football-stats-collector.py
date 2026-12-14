@@ -12,7 +12,7 @@ import re
 
 # CONFIG — change this to your league/championship page
 COMPETITION_NAME = "Bundesliga"
-SEASON_NAME = "2025/2026"
+SEASON_NAME = "2026/2027"
 
 STANDINGS_URL = (
     "https://www.soccerway.com/austria/bundesliga/standings/GbYvzOTG/standings/overall/"
@@ -420,8 +420,12 @@ async def get_upcoming_match_links(page, fixtures_url):
 
     await page.goto(
         fixtures_url,
-        wait_until="domcontentloaded"
+        wait_until="networkidle"
     )
+
+    print("Page title:", await page.title())
+    print("Fixtures found:", await page.locator(".event__match").count())
+    print("Round headers found:", await page.locator(".event__round").count())
 
    
 
