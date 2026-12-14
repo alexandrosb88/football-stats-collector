@@ -11,19 +11,19 @@ from urllib.parse import urlparse, urlunparse
 import re
 
 # CONFIG — change this to your league/championship page
-COMPETITION_NAME = "Bundesliga"
+COMPETITION_NAME = "Superleague Greece"
 SEASON_NAME = "2026/2027"
 
 STANDINGS_URL = (
-    "https://www.soccerway.com/austria/bundesliga/standings/GbYvzOTG/standings/overall/"
+    "https://www.soccerway.com/greece/super-league/standings/MNJDddac/standings/overall/"
 )
 
 CHAMPIONSHIP_URL = (
-    "https://www.soccerway.com/austria/bundesliga/results/"
+    "https://www.soccerway.com/greece/super-league/results/"
 )
 
 FIXTURES_URL = (
-    "https://www.soccerway.com/austria/bundesliga/fixtures/"
+    "https://www.soccerway.com/greece/super-league/fixtures/"
 )
 
 
@@ -931,28 +931,32 @@ async def parse_match(
             incident_icon = await svg.get_attribute("data-testid")
             svg_class = await svg.get_attribute("class")
 
+
+
         incident_data_icon = None
 
 
         if svg:
             incident_data_icon = await svg.get_attribute("data-icon")
 
+        if not incident_data_icon:
+            sub_svg = await incident.query_selector(
+                "div.smv__incidentIconSub svg"
+            )
 
-        svg_title_substitution = await get_text(
-            incident,
-            "div.smv__incidentIconSub svg title"
-        )
+            if sub_svg:
+                incident_data_icon = await sub_svg.get_attribute("data-icon")
 
         print(
             f"DEBUG EVENT: player={player}, "
             f"testid={incident_icon}, "
             f"class={svg_class}, "
             f"title={svg_title}, "
-            f"substitution_title={svg_title_substitution}"
+            f"data-icon={incident_data_icon} "
         )
 
 
-        if svg_title == "Goal":
+        if incident_data_icon == "incidents-goal_soccer":
 
             if "footballOwnGoal-ico" in (svg_class or ""):
                 event_detail = "own_goal"
@@ -976,7 +980,7 @@ async def parse_match(
             })
 
 
-        elif svg_title == "Yellow Card":
+        elif incident_data_icon == "incidents_yellow-card":
 
             print(f"{time} - Yellow Card - {player}")
 
@@ -1035,7 +1039,7 @@ async def parse_match(
             })
 
 
-        elif "Substitution" in (svg_title_substitution or ""):
+        elif incident_data_icon == "incidents_substitution":
 
             print(
                 f"{time} - player in {player} - player out {player_out}"
@@ -1156,14 +1160,17 @@ async def parse_match(
 
         if svg:
             incident_data_icon = await svg.get_attribute("data-icon")
-        
-        svg_title_substitution = await get_text(
-                    incident,
-                    "div.smv__incidentIconSub svg title"
-                )
+
+        if not incident_data_icon:
+            sub_svg = await incident.query_selector(
+                "div.smv__incidentIconSub svg"
+            )
+
+            if sub_svg:
+                incident_data_icon = await sub_svg.get_attribute("data-icon")
 
 
-        if svg_title == "Goal":
+        if incident_data_icon == "incidents-goal_soccer":
 
             if "footballOwnGoal-ico" in (svg_class or ""):
                 event_detail = "own_goal"
@@ -1187,7 +1194,7 @@ async def parse_match(
             })
 
 
-        elif svg_title == "Yellow Card":
+        elif incident_data_icon == "incidents_yellow-card":
 
             print(f"{time} - Yellow Card - {player}")
 
@@ -1246,7 +1253,7 @@ async def parse_match(
             })
 
 
-        elif "Substitution" in (svg_title_substitution or ""):
+        elif incident_data_icon == "incidents_substitution":
 
             print(
                 f"{time} - player in {player} - player out {player_out}"
