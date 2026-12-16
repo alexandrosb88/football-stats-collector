@@ -11,20 +11,103 @@ from urllib.parse import urlparse, urlunparse
 import re
 
 # CONFIG — change this to your league/championship page
-COMPETITION_NAME = "Superleague Greece"
+
 SEASON_NAME = "2026/2027"
 
-STANDINGS_URL = (
-    "https://www.soccerway.com/greece/super-league/standings/MNJDddac/standings/overall/"
-)
 
-CHAMPIONSHIP_URL = (
-    "https://www.soccerway.com/greece/super-league/results/"
-)
+COMPETITIONS = {
+    "Bundesliga": {
+        "standings_url": (
+            "https://www.soccerway.com/germany/bundesliga/"
+            "standings/jg0MwVuC/standings/overall/"
+        ),
+        "results_url": (
+            "https://www.soccerway.com/germany/bundesliga/results/"
+        ),
+        "fixtures_url": (
+            "https://www.soccerway.com/germany/bundesliga/fixtures/"
+        ),
+    },
 
-FIXTURES_URL = (
-    "https://www.soccerway.com/greece/super-league/fixtures/"
-)
+    "Premier League": {
+        "standings_url": (
+            "https://www.soccerway.com/england/premier-league/"
+            "standings/CfoA8Dmm/standings/overall/"
+        ),
+        "results_url": (
+            "https://www.soccerway.com/england/premier-league/results/"
+        ),
+        "fixtures_url": (
+            "https://www.soccerway.com/england/premier-league/fixtures/"
+        ),
+    },
+
+    "La Liga": {
+        "standings_url": (
+            "https://www.soccerway.com/spain/laliga/"
+            "standings/dWdJXP6U/standings/overall/"
+        ),
+        "results_url": (
+            "https://www.soccerway.com/spain/laliga/results/"
+        ),
+        "fixtures_url": (
+            "https://www.soccerway.com/spain/laliga/fixtures/"
+        ),
+    },
+
+    "Serie A": {
+        "standings_url": (
+            "https://www.soccerway.com/italy/serie-a/"
+            "standings/CfujcOgK/standings/overall/"
+        ),
+        "results_url": (
+            "https://www.soccerway.com/italy/serie-a/results/"
+        ),
+        "fixtures_url": (
+            "https://www.soccerway.com/italy/serie-a/fixtures/"
+        ),
+    },
+
+    "Ligue 1": {
+        "standings_url": (
+            "https://www.soccerway.com/france/ligue-1/"
+            "standings/CQF28KxR/standings/overall/"
+        ),
+        "results_url": (
+            "https://www.soccerway.com/france/ligue-1/results/"
+        ),
+        "fixtures_url": (
+            "https://www.soccerway.com/france/ligue-1/fixtures/"
+        ),
+    },
+
+    "Greek Super League": {
+        "standings_url": (
+            "https://www.soccerway.com/greece/super-league/"
+            "standings/MNJDddac/standings/overall/"
+        ),
+        "results_url": (
+            "https://www.soccerway.com/greece/super-league/results/"
+        ),
+        "fixtures_url": (
+            "https://www.soccerway.com/greece/super-league/fixtures/"
+        ),
+    },
+
+    "Austrian Bundesliga": {
+        "standings_url": (
+            "https://www.soccerway.com/austria/bundesliga/"
+            "standings/GbYvzOTG/standings/overall/"
+        ),
+        "results_url": (
+            "https://www.soccerway.com/austria/bundesliga/results/"
+        ),
+        "fixtures_url": (
+            "https://www.soccerway.com/austria/bundesliga/fixtures/"
+        ),
+    },
+}
+
 
 
 
@@ -1909,9 +1992,7 @@ async def parse_h2h_rows(page, h2h_url):
                 ).date().isoformat()
 
             competition_label = (
-                await row.locator(
-                    ".h2h__event > span:not(.h2h__flag)"
-                ).first.inner_text()
+                await row.locator(".h2h__event").get_attribute("title")
             ).strip()
 
             home_team = (
@@ -2205,7 +2286,9 @@ def save_h2h_matches(matches, competition_ids):
         updated_count = 0
 
         for match in matches:
-            label = match["competition_label"].strip().upper()
+
+            full_label = match["competition_label"].strip()
+            label = full_label.split(" (")[0].strip().upper()
 
             # Unknown labels are retained with a NULL competition_id.
             competition_id = competition_ids.get(label)
@@ -2283,16 +2366,10 @@ def save_h2h_matches(matches, competition_ids):
 
 
 
+
 async def main():
 
-    competition_id = get_or_create_competition(COMPETITION_NAME)
     season_id = get_or_create_season(SEASON_NAME)
-
-    print("Competition:", COMPETITION_NAME)
-    print("Competition ID:", competition_id)
-    print("Season:", SEASON_NAME)
-    print("Season ID:", season_id)
-
 
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=False)
@@ -2301,146 +2378,182 @@ async def main():
         )
 
         try:
-            
+            for COMPETITION_NAME, config in COMPETITIONS.items():
 
-            # 1. Scrape and save standings
-            print("Fetching standings...")
+                print(f"\n{'=' * 50}")
+                print(f"Processing: {COMPETITION_NAME}")
+                print(f"{'=' * 50}")
 
-            try:
-                standings = await parse_standings(
-                    page,
-                    STANDINGS_URL
+                competition_id = get_or_create_competition(
+                    COMPETITION_NAME
                 )
 
-                save_standings(
-                    standings,
-                    competition_id,
-                    season_id
-                )
+                STANDINGS_URL = config["standings_url"]
+                CHAMPIONSHIP_URL = config["results_url"]
+                FIXTURES_URL = config["fixtures_url"]
 
-                print("Standings saved successfully.")
+                print("Competition:", COMPETITION_NAME)
+                print("Competition ID:", competition_id)
+                print("Season:", SEASON_NAME)
+                print("Season ID:", season_id)
 
-            except Exception as e:
-                print(f"Could not update standings: {e}")
-
-            # 2. Fetch historical match links
-            print("Fetching match links...")
-
-            match_data = await get_match_links(
-                page,
-                CHAMPIONSHIP_URL,
-                competition_id
-            )
-
-            print(f"Found {len(match_data)} matches")
-
-
-            # 3. Find next-round fixtures once
-            
-            # Get only the upcoming fixtures in the next scheduled round.
-            fixture_links = await get_upcoming_match_links(page, FIXTURES_URL)
-            print(f"Collecting H2H for {len(fixture_links)} next-round fixtures.")
-
-            competition_ids = {
-                COMPETITION_NAME.upper(): competition_id
-            }
-
-            all_h2h_matches = []
-
-            for i, fixture_url in enumerate(fixture_links, start=1):
-                h2h_url = make_h2h_url(fixture_url)
-
-                print(
-                    f"Fetching H2H {i}/{len(fixture_links)}: "
-                    f"{fixture_url}"
-                )
+                # 1. Scrape and save standings
+                print("Fetching standings...")
 
                 try:
-                    h2h_matches = await parse_h2h_rows(page, h2h_url)
-                    all_h2h_matches.extend(h2h_matches)
-
-                except Exception as e:
-                    print(f"Could not scrape H2H for {fixture_url}: {e}")
-
-            save_h2h_matches(all_h2h_matches, competition_ids)
-
-
-            # 4. Scrape historical matches
-            all_matches = []
-
-            for i, match in enumerate(match_data):
-
-                link = match["url"]
-                stage_id = match["stage_id"]
-
-                print(
-                    f"Scraping match {i + 1}/{len(match_data)}: {link}"
-                )
-
-                print("Stage ID:", stage_id)
-
-                try:
-                    data = await parse_match(
+                    standings = await parse_standings(
                         page,
-                        link,
+                        STANDINGS_URL
+                    )
+
+                    save_standings(
+                        standings,
                         competition_id,
-                        season_id,
-                        stage_id
+                        season_id
                     )
 
-                    print(
-                        "DEBUG records returned:",
-                        len(data["team_stats"])
-                    )
-
-                    print(
-                        "DEBUG returned periods:",
-                        sorted({
-                            stat["period"]
-                            for stat in data["team_stats"]
-                        })
-                    )
-
-                    match_id = save_match(data)
-                    print("Saved Match ID:", match_id)
-
-                    print("EVENTS FOUND:", len(data["events"]))
-                    print("EVENT DATA:", data["events"])
-
-                    print("Starting to save events...")
-                    save_events(match_id, data["events"])
-                    print("Events saved successfully!")
-
-                    save_lineups(match_id, data["lineups"])
-                    print("Lineups saved.")
-
-                    save_player_stats(
-                        match_id,
-                        data["player_stats"]
-                    )
-
-                    print(
-                        "Periods being saved:",
-                        sorted({
-                            stat["period"]
-                            for stat in data["team_stats"]
-                        })
-                    )
-
-                    save_team_stats(
-                        match_id,
-                        data["team_stats"]
-                    )
-
-                    print(
-                        "Team statistics saved:",
-                        len(data["team_stats"])
-                    )
-
-                    all_matches.append(data)
+                    print("Standings saved successfully.")
 
                 except Exception as e:
-                    print(f"Error scraping {link}: {e}")
+                    print(f"Could not update standings: {e}")
+
+                # 2. Fetch historical match links
+                print("Fetching match links...")
+
+                match_data = await get_match_links(
+                    page,
+                    CHAMPIONSHIP_URL,
+                    competition_id
+                )
+
+                match_data = match_data[:2]
+
+                print(f"Found {len(match_data)} matches")
+
+                # 3. Find next-round fixtures and collect H2H
+                fixture_links = await get_upcoming_match_links(
+                    page,
+                    FIXTURES_URL
+                )
+
+                print(
+                    f"Collecting H2H for "
+                    f"{len(fixture_links)} next-round fixtures."
+                )
+
+                competition_ids = {
+                    COMPETITION_NAME.upper(): competition_id
+                }
+
+                all_h2h_matches = []
+
+                for i, fixture_url in enumerate(
+                    fixture_links,
+                    start=1
+                ):
+                    h2h_url = make_h2h_url(fixture_url)
+
+                    print(
+                        f"Fetching H2H {i}/{len(fixture_links)}: "
+                        f"{fixture_url}"
+                    )
+
+                    try:
+                        h2h_matches = await parse_h2h_rows(
+                            page,
+                            h2h_url
+                        )
+
+                        all_h2h_matches.extend(h2h_matches)
+
+                    except Exception as e:
+                        print(
+                            f"Could not scrape H2H for "
+                            f"{fixture_url}: {e}"
+                        )
+
+                save_h2h_matches(
+                    all_h2h_matches,
+                    competition_ids
+                )
+
+                # 4. Scrape historical matches
+                all_matches = []
+
+                for i, match in enumerate(match_data):
+
+                    link = match["url"]
+                    stage_id = match["stage_id"]
+
+                    print(
+                        f"Scraping match "
+                        f"{i + 1}/{len(match_data)}: {link}"
+                    )
+
+                    print("Stage ID:", stage_id)
+
+                    try:
+                        data = await parse_match(
+                            page,
+                            link,
+                            competition_id,
+                            season_id,
+                            stage_id
+                        )
+
+                        print(
+                            "DEBUG records returned:",
+                            len(data["team_stats"])
+                        )
+
+                        print(
+                            "DEBUG returned periods:",
+                            sorted({
+                                stat["period"]
+                                for stat in data["team_stats"]
+                            })
+                        )
+
+                        match_id = save_match(data)
+                        print("Saved Match ID:", match_id)
+
+                        print("EVENTS FOUND:", len(data["events"]))
+                        print("EVENT DATA:", data["events"])
+
+                        print("Starting to save events...")
+                        save_events(match_id, data["events"])
+                        print("Events saved successfully!")
+
+                        save_lineups(match_id, data["lineups"])
+                        print("Lineups saved.")
+
+                        save_player_stats(
+                            match_id,
+                            data["player_stats"]
+                        )
+
+                        print(
+                            "Periods being saved:",
+                            sorted({
+                                stat["period"]
+                                for stat in data["team_stats"]
+                            })
+                        )
+
+                        save_team_stats(
+                            match_id,
+                            data["team_stats"]
+                        )
+
+                        print(
+                            "Team statistics saved:",
+                            len(data["team_stats"])
+                        )
+
+                        all_matches.append(data)
+
+                    except Exception as e:
+                        print(f"Error scraping {link}: {e}")
 
         finally:
             await browser.close()
@@ -2448,5 +2561,6 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+
 
 
